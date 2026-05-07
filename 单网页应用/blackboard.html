@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>电子黑板</title>
+  <style>
+    :root {
+      --board: #1e3d2f;
+      --board-edge: #0f2419;
+      --frame: #5c4033;
+      --chalk: #f4f4f0;
+      --ui-bg: rgba(20, 30, 25, 0.92);
+      --accent: #c4e8c2;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      font-family: "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #111;
+      color: var(--chalk);
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 12px;
+      gap: 10px;
+    }
+
+    .board-wrap {
+      flex: 1;
+      min-height: 200px;
+      position: relative;
+      border-radius: 8px;
+      box-shadow:
+        0 0 0 8px var(--frame),
+        0 12px 40px rgba(0, 0, 0, 0.55),
+        inset 0 0 80px rgba(0, 0, 0, 0.35);
+      background: var(--board-edge);
+      padding: 6px;
+    }
+
+    .board-surface {
+      width: 100%;
+      height: 100%;
+      border-radius: 4px;
+      background-color: var(--board);
+      background-image:
+        radial-gradient(ellipse 120% 80% at 50% 20%, rgba(255, 255, 255, 0.06), transparent 50%),
+        linear-gradient(180deg, rgba(0, 0, 0, 0.15) 0%, transparent 40%);
+      position: relative;
+      overflow: hidden;
+    }
+
+    #draw {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 14px;
+      padding: 12px 14px;
+      background: var(--ui-bg);
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(8px);
+    }
+
+    .toolbar label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      color: rgba(255, 255, 255, 0.85);
+      white-space: nowrap;
+    }
+
+    input[type="color"] {
+      width: 40px;
+      height: 32px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      padding: 0;
+      background: transparent;
+    }
+
+    input[type="range"] {
+      width: 100px;
+      accent-color: var(--accent);
+    }
+
+    .btn {
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--chalk);
+      font-size: 14px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.35);
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn.primary {
+      background: rgba(100, 180, 120, 0.35);
+      border-color: rgba(150, 220, 160, 0.45);
+    }
+
+    .btn.primary:hover {
+      background: rgba(100, 180, 120, 0.5);
+    }
+
+    .btn.danger {
+      border-color: rgba(255, 120, 100, 0.4);
+      color: #ffb4a8;
+    }
+
+    .btn.active {
+      background: rgba(196, 232, 194, 0.25);
+      border-color: var(--accent);
+    }
+
+    .hint {
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.45);
+      width: 100%;
+      margin-top: -4px;
+    }
+
+    @media (max-width: 520px) {
+      input[type="range"] {
+        width: 72px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="board-wrap">
+      <div class="board-surface">
+        <canvas id="draw"></canvas>
+      </div>
+    </div>
+    <div class="toolbar">
+      <label>
+        颜色
+        <input type="color" id="color" value="#f4f4f0" />
+      </label>
+      <label>
+        粗细 <span id="sizeLabel">4</span>px
+        <input type="range" id="size" min="1" max="40" value="4" />
+      </label>
+      <button type="button" class="btn" id="pen" aria-pressed="true">画笔</button>
+      <button type="button" class="btn" id="eraser" aria-pressed="false">橡皮</button>
+      <button type="button" class="btn danger" id="clear">清空</button>
+      <button type="button" class="btn primary" id="export">导出图片</button>
+    </div>
+    <p class="hint">在黑板区域拖动即可绘画；导出为 PNG 图片保存到本地。</p>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById("draw");
+      const ctx = canvas.getContext("2d");
+      const colorInput = document.getElementById("color");
+      const sizeInput = document.getElementById("size");
+      const sizeLabel = document.getElementById("sizeLabel");
+      const penBtn = document.getElementById("pen");
+      const eraserBtn = document.getElementById("eraser");
+      const clearBtn = document.getElementById("clear");
+      const exportBtn = document.getElementById("export");
+
+      const BOARD = getComputedStyle(document.documentElement).getPropertyValue("--board").trim() || "#1e3d2f";
+
+      let mode = "pen";
+      let drawing = false;
+      let lastX = 0;
+      let lastY = 0;
+
+      function resize() {
+        const surface = canvas.parentElement;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = surface.clientWidth;
+        const h = surface.clientHeight;
+        let prev = null;
+        if (canvas.width > 0 && canvas.height > 0) {
+          prev = document.createElement("canvas");
+          prev.width = canvas.width;
+          prev.height = canvas.height;
+          prev.getContext("2d").drawImage(canvas, 0, 0);
+        }
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = BOARD;
+        ctx.fillRect(0, 0, w, h);
+        if (prev) {
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.drawImage(prev, 0, 0, prev.width, prev.height, 0, 0, canvas.width, canvas.height);
+          ctx.restore();
+        }
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+      }
+
+      function getPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
+        const clientY = "touches" in e ? e.touches[0].clientY : e.clientY;
+        return {
+          x: clientX - rect.left,
+          y: clientY - rect.top,
+        };
+      }
+
+      function syncBrush() {
+        const w = parseInt(sizeInput.value, 10);
+        sizeLabel.textContent = String(w);
+        ctx.lineWidth = w;
+      }
+
+      function strokeStyleForMode() {
+        if (mode === "eraser") {
+          ctx.globalCompositeOperation = "destination-out";
+          ctx.strokeStyle = "rgba(0,0,0,1)";
+        } else {
+          ctx.globalCompositeOperation = "source-over";
+          ctx.strokeStyle = colorInput.value;
+        }
+      }
+
+      function startDraw(e) {
+        e.preventDefault();
+        drawing = true;
+        const p = getPos(e);
+        lastX = p.x;
+        lastY = p.y;
+        strokeStyleForMode();
+        syncBrush();
+        ctx.beginPath();
+        ctx.moveTo(lastX, lastY);
+      }
+
+      function drawMove(e) {
+        if (!drawing) return;
+        e.preventDefault();
+        const p = getPos(e);
+        strokeStyleForMode();
+        syncBrush();
+        ctx.beginPath();
+        ctx.moveTo(lastX, lastY);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        lastX = p.x;
+        lastY = p.y;
+      }
+
+      function endDraw(e) {
+        if (e) e.preventDefault();
+        drawing = false;
+      }
+
+      function setMode(m) {
+        mode = m;
+        penBtn.classList.toggle("active", m === "pen");
+        eraserBtn.classList.toggle("active", m === "eraser");
+        penBtn.setAttribute("aria-pressed", m === "pen" ? "true" : "false");
+        eraserBtn.setAttribute("aria-pressed", m === "eraser" ? "true" : "false");
+      }
+
+      function clearBoard() {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalCompositeOperation = "source-over";
+        ctx.fillStyle = BOARD;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.restore();
+      }
+
+      function exportPng() {
+        const link = document.createElement("a");
+        const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+        link.download = "电子黑板-" + stamp + ".png";
+        link.href = canvas.toDataURL("image/png");
+        link.click();
+      }
+
+      penBtn.addEventListener("click", () => setMode("pen"));
+      eraserBtn.addEventListener("click", () => setMode("eraser"));
+      sizeInput.addEventListener("input", syncBrush);
+      clearBtn.addEventListener("click", () => {
+        if (confirm("确定清空整块黑板？")) clearBoard();
+      });
+      exportBtn.addEventListener("click", exportPng);
+
+      canvas.addEventListener("pointerdown", startDraw);
+      canvas.addEventListener("pointermove", drawMove);
+      canvas.addEventListener("pointerup", endDraw);
+      canvas.addEventListener("pointerleave", endDraw);
+      canvas.addEventListener("pointercancel", endDraw);
+
+      window.addEventListener("resize", resize);
+      resize();
+      setMode("pen");
+      syncBrush();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>霍格沃茨魔法方块</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Comic Sans MS', 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #1a0033 0%, #2d1b4e 50%, #1a0033 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: #fff;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        body::before {
+            content: '';
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-image: 
+                radial-gradient(2px 2px at 20px 30px, #ffeaa7, transparent),
+                radial-gradient(2px 2px at 40px 70px, #fff, transparent),
+                radial-gradient(1px 1px at 90px 40px, #fff, transparent),
+                radial-gradient(1px 1px at 130px 80px, #ffeaa7, transparent),
+                radial-gradient(2px 2px at 160px 30px, #fff, transparent);
+            background-repeat: repeat; background-size: 200px 200px;
+            opacity: 0.3; animation: twinkle 3s ease-in-out infinite;
+            pointer-events: none; z-index: 0;
+        }
+
+        @keyframes twinkle { 0%,100% { opacity: 0.3; } 50% { opacity: 0.6; } }
+
+        .game-container { position: relative; z-index: 1; max-width: 1000px; width: 100%; padding: 20px; }
+
+        .title-section { text-align: center; margin-bottom: 20px; }
+        .title-section h1 {
+            font-size: 2.5em;
+            background: linear-gradient(45deg, #ffd700, #ffed4e, #ffd700);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+            animation: glow 2s ease-in-out infinite;
+        }
+        @keyframes glow {
+            0%,100% { filter: drop-shadow(0 0 10px rgba(255,215,0,.5)); }
+            50% { filter: drop-shadow(0 0 20px rgba(255,215,0,.8)); }
+        }
+        .subtitle { font-size: 1.1em; color: #e0d4ff; font-style: italic; }
+
+        .game-wrapper { display: flex; gap: 20px; justify-content: center; align-items: flex-start; flex-wrap: wrap; }
+
+        .side-panel, .controls-info {
+            background: rgba(43,27,79,.8); border: 3px solid #8b6fae; border-radius: 15px;
+            padding: 20px; min-width: 220px; box-shadow: 0 0 30px rgba(139,111,174,.5);
+        }
+        .panel-title {
+            color: #ffd700; font-size: 1.3em; margin-bottom: 15px; text-align: center;
+            border-bottom: 2px solid #8b6fae; padding-bottom: 10px;
+        }
+        .stat-item { margin: 15px 0; font-size: 1.1em; }
+        .stat-label { color: #c9b8e8; font-size: .9em; }
+        .stat-value { color: #ffd700; font-size: 1.8em; font-weight: bold; text-shadow: 0 0 10px rgba(255,215,0,.5); }
+
+        .next-piece-container {
+            background: rgba(26,0,51,.6); border: 2px solid #6a4c93; border-radius: 10px;
+            padding: 10px; margin-top: 20px;
+        }
+        #nextCanvas { display: block; margin: 0 auto; image-rendering: pixelated; }
+
+        .board-container {
+            background: rgba(26,0,51,.9); border: 4px solid #8b6fae; border-radius: 10px;
+            padding: 10px; box-shadow: 0 0 40px rgba(139,111,174,.6), inset 0 0 20px rgba(0,0,0,.5);
+        }
+        #gameCanvas { display: block; background: #0d0520; image-rendering: pixelated; touch-action: none; }
+
+        .right-panel { display: flex; flex-direction: column; gap: 20px; }
+        .story-box {
+            background: linear-gradient(135deg, rgba(139,0,0,.6), rgba(0,0,139,.6));
+            border: 3px solid #ffd700; border-radius: 15px; padding: 20px; text-align: center;
+            box-shadow: 0 0 30px rgba(255,215,0,.3);
+        }
+        .house-badge {
+            display: inline-block; background: linear-gradient(45deg, #7f0019, #a00028);
+            border: 2px solid #ffd700; border-radius: 8px; padding: 10px 20px;
+            margin: 10px 0; font-weight: bold; font-size: 1.2em;
+        }
+        .control-item { display: flex; align-items: center; margin: 10px 0; font-size: 1em; }
+        .key {
+            background: linear-gradient(180deg, #6a4c93, #4a2c6d); border: 2px solid #8b6fae;
+            border-radius: 5px; padding: 5px 10px; margin-right: 10px; min-width: 40px;
+            text-align: center; font-weight: bold; box-shadow: 0 3px 0 #2d1b4e;
+        }
+
+        .btn {
+            background: linear-gradient(180deg, #ffd700, #ffb700); color: #1a0033; border: none;
+            border-radius: 10px; padding: 15px 30px; font-size: 1.2em; font-weight: bold;
+            cursor: pointer; margin: 10px 5px; box-shadow: 0 5px 15px rgba(255,215,0,.4);
+            transition: all .3s ease; font-family: inherit;
+        }
+        .btn:hover { transform: translateY(-3px); box-shadow: 0 8px 25px rgba(255,215,0,.6); }
+        .btn:active { transform: translateY(1px); }
+
+        .modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,.8); z-index: 1000; justify-content: center; align-items: center;
+        }
+        .modal.show { display: flex; }
+        .modal-content {
+            background: linear-gradient(135deg, #2d1b4e, #1a0033); border: 4px solid #ffd700;
+            border-radius: 20px; padding: 40px; text-align: center; max-width: 500px;
+            box-shadow: 0 0 50px rgba(255,215,0,.5); animation: modalPop .5s ease;
+        }
+        @keyframes modalPop { 0% { transform: scale(.5); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        .modal-content h2 { color: #ffd700; font-size: 2em; margin-bottom: 20px; }
+        .modal-content p { font-size: 1.2em; line-height: 1.6; margin: 15px 0; color: #e0d4ff; }
+
+        .magic-particle {
+            position: fixed; width: 4px; height: 4px; background: #ffd700; border-radius: 50%;
+            pointer-events: none; z-index: 0; animation: float 4s linear infinite;
+        }
+        @keyframes float {
+            0% { transform: translateY(100vh) rotate(0); opacity: 0; }
+            10% { opacity: 1; } 90% { opacity: 1; }
+            100% { transform: translateY(-100px) rotate(720deg); opacity: 0; }
+        }
+
+        @media (max-width: 768px) {
+            .title-section h1 { font-size: 1.8em; }
+            .game-wrapper { flex-direction: column; align-items: center; }
+            .side-panel, .right-panel { width: 100%; max-width: 350px; }
+        }
+    </style>
+</head>
+<body>
+    <script>
+        for (let i = 0; i < 30; i++) {
+            const p = document.createElement('div');
+            p.className = 'magic-particle';
+            p.style.left = Math.random() * 100 + '%';
+            p.style.animationDelay = Math.random() * 4 + 's';
+            p.style.animationDuration = (3 + Math.random() * 2) + 's';
+            document.body.appendChild(p);
+        }
+    </script>
+
+    <div class="game-container">
+        <div class="title-section">
+            <h1>⚡ 霍格沃茨魔法方块 ⚡</h1>
+            <p class="subtitle">✨ 用魔法方块帮助哈利收集能量，对抗黑魔法 ✨</p>
+        </div>
+
+        <div class="game-wrapper">
+            <div class="side-panel">
+                <div class="panel-title">🏆 魔法成绩单</div>
+                <div class="stat-item"><div class="stat-label">魔法积分</div><div class="stat-value" id="score">0</div></div>
+                <div class="stat-item"><div class="stat-label">魔法等级</div><div class="stat-value" id="level">1</div></div>
+                <div class="stat-item"><div class="stat-label">消除行数</div><div class="stat-value" id="lines">0</div></div>
+                <div class="next-piece-container">
+                    <div class="stat-label" style="text-align:center;margin-bottom:10px;">下一个魔法方块</div>
+                    <canvas id="nextCanvas" width="120" height="100"></canvas>
+                </div>
+            </div>
+
+            <div class="board-container">
+                <canvas id="gameCanvas" width="300" height="600"></canvas>
+            </div>
+
+            <div class="right-panel">
+                <div class="story-box">
+                    <div class="house-badge">🦁 格兰芬多学院</div>
+                    <p id="storyText" style="margin-top:15px;">哈利需要你的帮助！<br>用魔法方块填满魔法阵，<br>收集足够的能量来对抗伏地魔！</p>
+                </div>
+                <div class="controls-info">
+                    <div class="panel-title">🎮 魔法操控指南</div>
+                    <div class="control-item"><span class="key">← →</span><span>移动方块</span></div>
+                    <div class="control-item"><span class="key">↓</span><span>加速下落</span></div>
+                    <div class="control-item"><span class="key">↑</span><span>旋转方块</span></div>
+                    <div class="control-item"><span class="key">空格</span><span>瞬间落下</span></div>
+                    <div class="control-item"><span class="key">P</span><span>暂停游戏</span></div>
+                </div>
+                <div style="text-align:center;">
+                    <button class="btn" id="startBtn">🎮 开始冒险</button>
+                    <button class="btn" id="pauseBtn">⏸️ 暂停</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal show" id="startModal">
+        <div class="modal-content">
+            <h2>🧙‍♂️ 欢迎来到霍格沃茨！</h2>
+            <p>亲爱的魔法师，</p>
+            <p>哈利·波特正在对抗黑魔法，他需要你的帮助！</p>
+            <p>通过排列魔法方块来收集能量：</p>
+            <p>🎯 填满一行可以释放魔法能量<br>⭐ 消除多行获得更多积分<br>🏆 达到目标分数就能帮助哈利获胜！</p>
+            <p style="color:#ffd700;font-weight:bold;">准备好开始魔法冒险了吗？</p>
+            <button class="btn" onclick="startGame()">✨ 开始魔法冒险 ✨</button>
+        </div>
+    </div>
+
+    <div class="modal" id="gameOverModal">
+        <div class="modal-content">
+            <h2 id="gameOverTitle">游戏结束</h2>
+            <p id="gameOverMessage"></p>
+            <p>最终得分: <span id="finalScore" style="color:#ffd700;font-weight:bold;"></span></p>
+            <p id="achievement"></p>
+            <button class="btn" onclick="restartGame()">🔄 再玩一次</button>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 游戏配置 ====================
+        const COLS = 10, ROWS = 20, BLOCK_SIZE = 30;
+
+        const COLORS = [
+            null,
+            '#ffd700', '#8B0000', '#4B0082', '#006400',
+            '#FF8C00', '#9370DB', '#00CED1'
+        ];
+
+        const SHAPES = [
+            [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+            [[1,1],[1,1]],
+            [[0,1,0],[1,1,1],[0,0,0]],
+            [[0,1,1],[1,1,0],[0,0,0]],
+            [[1,1,0],[0,1,1],[0,0,0]],
+            [[1,0,0],[1,1,1],[0,0,0]],
+            [[0,0,1],[1,1,1],[0,0,0]]
+        ];
+
+        const STORIES = [
+            '太棒了！你的魔法让哈利充满了力量！继续加油！',
+            "赫敏说：'干得好！再消除几行就能解开这个谜题了！'",
+            "罗恩喊道：'哇！你的魔法比我的还厉害！'",
+            '邓布利多校长微笑着点头，对你的魔法天赋印象深刻！',
+            '魔法能量在增强！伏地魔的黑魔法正在退散！',
+            '猫头鹰送来了好消息：你的努力正在帮助哈利！'
+        ];
+
+        // ==================== 游戏状态 ====================
+        let board, currentPiece, nextPiece;
+        let score, level, lines, gameOver, paused;
+        let dropInterval = 1000, lastDrop = 0, animationId;
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const nextCanvas = document.getElementById('nextCanvas');
+        const nextCtx = nextCanvas.getContext('2d');
+
+        function initBoard() {
+            board = [];
+            for (let r = 0; r < ROWS; r++) board.push(new Array(COLS).fill(0));
+        }
+
+        function randomPiece() {
+            const shape = SHAPES[Math.floor(Math.random() * SHAPES.length)];
+            return {
+                shape: shape.map(row => [...row]),
+                color: Math.floor(Math.random() * (COLORS.length - 1)) + 1,
+                x: Math.floor((COLS - shape[0].length) / 2),
+                y: 0
+            };
+        }
+
+        function collision(shape, offsetX, offsetY) {
+            for (let r = 0; r < shape.length; r++) {
+                for (let c = 0; c < shape[r].length; c++) {
+                    if (!shape[r][c]) continue;
+                    const nx = offsetX + c, ny = offsetY + r;
+                    if (nx < 0 || nx >= COLS || ny >= ROWS) return true;
+                    if (ny >= 0 && board[ny][nx]) return true;
+                }
+            }
+            return false;
+        }
+
+        function spawnPiece() {
+            currentPiece = nextPiece || randomPiece();
+            nextPiece = randomPiece();
+            if (collision(currentPiece.shape, currentPiece.x, currentPiece.y)) endGame();
+            drawNextPiece();
+        }
+
+        function mergePiece() {
+            for (let r = 0; r < currentPiece.shape.length; r++) {
+                for (let c = 0; c < currentPiece.shape[r].length; c++) {
+                    if (currentPiece.shape[r][c]) {
+                        const y = currentPiece.y + r, x = currentPiece.x + c;
+                        if (y >= 0) board[y][x] = currentPiece.color;
+                    }
+                }
+            }
+        }
+
+        function clearLines() {
+            let cleared = 0;
+            for (let r = ROWS - 1; r >= 0; r--) {
+                if (board[r].every(cell => cell !== 0)) {
+                    board.splice(r, 1);
+                    board.unshift(new Array(COLS).fill(0));
+                    cleared++;
+                    r++;
+                }
+            }
+            if (cleared > 0) {
+                const pts = [0, 100, 300, 500, 800];
+                score += pts[cleared] * level;
+                lines += cleared;
+                level = Math.floor(lines / 10) + 1;
+                dropInterval = Math.max(100, 1000 - (level - 1) * 100);
+                updateUI();
+                updateStory();
+                playMagicSound();
+            }
+        }
+
+        function rotatePiece() {
+            const shape = currentPiece.shape;
+            const rotated = [];
+            for (let c = 0; c < shape[0].length; c++) {
+                rotated[c] = [];
+                for (let r = 0; r < shape.length; r++) {
+                    rotated[c][r] = shape[shape.length - 1 - r][c];
+                }
+            }
+            for (const kick of [0, -1, 1, -2, 2]) {
+                if (!collision(rotated, currentPiece.x + kick, currentPiece.y)) {
+                    currentPiece.shape = rotated;
+                    currentPiece.x += kick;
+                    break;
+                }
+            }
+        }
+
+        function movePiece(dx, dy) {
+            if (!collision(currentPiece.shape, currentPiece.x + dx, currentPiece.y + dy)) {
+                currentPiece.x += dx;
+                currentPiece.y += dy;
+                return true;
+            }
+            return false;
+        }
+
+        function hardDrop() {
+            while (movePiece(0, 1)) score += 2;
+            lockPiece();
+        }
+
+        function lockPiece() {
+            mergePiece();
+            clearLines();
+            spawnPiece();
+            updateUI();
+        }
+
+        // ==================== 绘制 ====================
+        function drawBlock(targetCtx, x, y, color, size) {
+            targetCtx.fillStyle = color;
+            targetCtx.fillRect(x, y, size - 2, size - 2);
+            targetCtx.fillStyle = 'rgba(255,255,255,.35)';
+            targetCtx.fillRect(x, y, size - 2, 4);
+            targetCtx.fillRect(x, y, 4, size - 2);
+            targetCtx.fillStyle = 'rgba(0,0,0,.3)';
+            targetCtx.fillRect(x, y + size - 6, size - 2, 4);
+            targetCtx.fillRect(x + size - 6, y, 4, size - 2);
+            targetCtx.strokeStyle = '#fff';
+            targetCtx.lineWidth = 1;
+            targetCtx.strokeRect(x, y, size - 2, size - 2);
+        }
+
+        function drawBoard() {
+            ctx.fillStyle = '#0d0520';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.strokeStyle = 'rgba(139,111,174,.2)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= COLS; i++) {
+                ctx.beginPath(); ctx.moveTo(i*BLOCK_SIZE, 0); ctx.lineTo(i*BLOCK_SIZE, canvas.height); ctx.stroke();
+            }
+            for (let i = 0; i <= ROWS; i++) {
+                ctx.beginPath(); ctx.moveTo(0, i*BLOCK_SIZE); ctx.lineTo(canvas.width, i*BLOCK_SIZE); ctx.stroke();
+            }
+
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (board[r][c]) drawBlock(ctx, c*BLOCK_SIZE, r*BLOCK_SIZE, COLORS[board[r][c]], BLOCK_SIZE);
+                }
+            }
+            if (currentPiece) {
+                for (let r = 0; r < currentPiece.shape.length; r++) {
+                    for (let c = 0; c < currentPiece.shape[r].length; c++) {
+                        if (currentPiece.shape[r][c]) {
+                            drawBlock(ctx, (currentPiece.x+c)*BLOCK_SIZE, (currentPiece.y+r)*BLOCK_SIZE,
+                                COLORS[currentPiece.color], BLOCK_SIZE);
+                        }
+                    }
+                }
+            }
+        }
+
+        function drawNextPiece() {
+            nextCtx.fillStyle = '#0d0520';
+            nextCtx.fillRect(0, 0, 120, 100);
+            if (!nextPiece) return;
+            const size = 20, shape = nextPiece.shape;
+            const w = Math.max(...shape.map(row => row.length)) * size;
+            const h = shape.length * size;
+            const ox = (120 - w) / 2, oy = (100 - h) / 2;
+            for (let r = 0; r < shape.length; r++) {
+                for (let c = 0; c < shape[r].length; c++) {
+                    if (shape[r][c]) drawBlock(nextCtx, ox + c*size, oy + r*size, COLORS[nextPiece.color], size);
+                }
+            }
+        }
+
+        // ==================== 循环与UI ====================
+        function gameLoop(timestamp) {
+            if (gameOver || paused) return;
+            if (timestamp - lastDrop > dropInterval) {
+                if (!movePiece(0, 1)) lockPiece();
+                lastDrop = timestamp;
+            }
+            drawBoard();
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        function updateUI() {
+            document.getElementById('score').textContent = score;
+            document.getElementById('level').textContent = level;
+            document.getElementById('lines').textContent = lines;
+        }
+
+        function updateStory() {
+            document.getElementById('storyText').textContent = STORIES[Math.floor(Math.random() * STORIES.length)];
+        }
+
+        function playMagicSound() {
+            try {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                const ac = new AC();
+                const osc = ac.createOscillator(), gain = ac.createGain();
+                osc.connect(gain); gain.connect(ac.destination);
+                osc.frequency.value = 800; osc.type = 'sine';
+                gain.gain.setValueAtTime(.1, ac.currentTime);
+                gain.gain.exponentialRampToValueAtTime(.01, ac.currentTime + .3);
+                osc.start(ac.currentTime);
+                osc.stop(ac.currentTime + .3);
+            } catch (e) {}
+        }
+
+        // ==================== 控制 ====================
+        function startGame() {
+            document.getElementById('startModal').classList.remove('show');
+            initBoard();
+            score = 0; level = 1; lines = 0;
+            gameOver = false; paused = false;
+            dropInterval = 1000; lastDrop = performance.now();
+            updateUI();
+            nextPiece = null;
+            spawnPiece();
+            document.getElementById('pauseBtn').textContent = '⏸️ 暂停';
+            cancelAnimationFrame(animationId);
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        function restartGame() {
+            document.getElementById('gameOverModal').classList.remove('show');
+            startGame();
+        }
+
+        function endGame() {
+            gameOver = true;
+            cancelAnimationFrame(animationId);
+            document.getElementById('finalScore').textContent = score;
+            let msg, ach;
+            if (score >= 5000) { msg = '🏆 你是霍格沃茨最伟大的魔法师！哈利成功击败了伏地魔！'; ach = '✨ 成就：救世主的好朋友 ✨'; }
+            else if (score >= 2000) { msg = '🎉 太厉害了！你的魔法帮助哈利度过了难关！'; ach = '✨ 成就：高级魔法师 ✨'; }
+            else if (score >= 1000) { msg = '👍 做得不错！赫敏为你的表现鼓掌！'; ach = '✨ 成就：有天赋的学徒 ✨'; }
+            else { msg = '💪 别灰心！多练习就能成为伟大的魔法师！'; ach = '✨ 成就：勇敢的一年级新生 ✨'; }
+            document.getElementById('gameOverMessage').textContent = msg;
+            document.getElementById('achievement').textContent = ach;
+            document.getElementById('gameOverModal').classList.add('show');
+        }
+
+        function togglePause() {
+            if (gameOver) return;
+            if (!currentPiece) return;
+            paused = !paused;
+            document.getElementById('pauseBtn').textContent = paused ? '▶️ 继续' : '⏸️ 暂停';
+            if (!paused) {
+                lastDrop = performance.now();
+                cancelAnimationFrame(animationId);
+                animationId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (gameOver || paused || !currentPiece) return;
+            switch (e.key) {
+                case 'ArrowLeft': e.preventDefault(); movePiece(-1, 0); break;
+                case 'ArrowRight': e.preventDefault(); movePiece(1, 0); break;
+                case 'ArrowDown': e.preventDefault(); if (movePiece(0, 1)) { score += 1; updateUI(); } break;
+                case 'ArrowUp': e.preventDefault(); rotatePiece(); break;
+                case ' ': e.preventDefault(); hardDrop(); break;
+                case 'p': case 'P': e.preventDefault(); togglePause(); break;
+            }
+            drawBoard();
+        });
+
+        document.getElementById('startBtn').addEventListener('click', () => {
+            if (gameOver) restartGame();
+            else if (!currentPiece) startGame();
+        });
+        document.getElementById('pauseBtn').addEventListener('click', togglePause);
+
+        // 触摸控制
+        let tsX = 0, tsY = 0;
+        canvas.addEventListener('touchstart', (e) => {
+            tsX = e.touches[0].clientX; tsY = e.touches[0].clientY;
+        }, { passive: true });
+        canvas.addEventListener('touchend', (e) => {
+            if (gameOver || paused) return;
+            const dx = e.changedTouches[0].clientX - tsX;
+            const dy = e.changedTouches[0].clientY - tsY;
+            if (Math.abs(dx) > Math.abs(dy)) {
+                if (dx > 30) movePiece(1, 0); else if (dx < -30) movePiece(-1, 0);
+            } else {
+                if (dy < -30) rotatePiece(); else if (dy > 30) hardDrop();
+            }
+            drawBoard();
+        }, { passive: true });
+
+        // 初始化
+        initBoard();
+        drawBoard();
+    </script>
+</body>
+</html>

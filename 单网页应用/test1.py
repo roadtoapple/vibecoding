@@ -1,7 +1,6 @@
 x=float(input())
 sign,ans=1,0
 if x<0:
-2
     sign=-1
     x=-x
 low,high=min(1,x),max(1,x)
